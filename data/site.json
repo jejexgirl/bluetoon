@@ -1,5 +1,5 @@
 {
-  "rev": 5,
+  "rev": 6,
   "site": {
     "brand": {
       "name": "BlueToon",
@@ -37,9 +37,20 @@
         "handle": "@XBlueToon",
         "blurb": "Blue's main Minecraft channel, presented in Arabic.",
         "avatar": "assets/xbluetoon-avatar.jpg",
-        "banner": null,
+        "banner": "uploads/f0bc576ab1aa9552eb3f1cf3.jpg",
         "monogram": "xB",
         "categoryId": "minecraft"
+      },
+      {
+        "id": "ch-f505b166",
+        "name": "@BlueToon",
+        "url": "https://www.youtube.com/@BlueToon",
+        "handle": "@BlueToon",
+        "blurb": "",
+        "avatar": "uploads/4a7777718f711e99b5a7d4ba.jpg",
+        "banner": "uploads/c2a069d261496e3c60515c22.jpg",
+        "monogram": "@B",
+        "categoryId": null
       }
     ],
     "videos": [
