@@ -1,5 +1,5 @@
 {
-  "rev": 3,
+  "rev": 4,
   "site": {
     "brand": {
       "name": "BlueToon",
@@ -227,8 +227,8 @@
         "id": "gd-d81692d2",
         "source": "drive",
         "ref": "1SHuBHd5-HpaKZM8rIAhF6Fkpry2vJp_g",
-        "title": "",
-        "cover": null,
+        "title": "1",
+        "cover": "uploads/a3207922fe304d96f98a22ee.jpg",
         "channelId": null,
         "channelName": "",
         "channelUrl": "",
