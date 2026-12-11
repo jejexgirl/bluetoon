@@ -1,9 +1,9 @@
 {
-  "rev": 15,
+  "rev": 16,
   "site": {
     "brand": {
       "name": "BlueToon",
-      "years": 8,
+      "years": 9,
       "tagline": "Video editing for YouTube creators",
       "heroLine": "I cut videos that hold attention from the first frame to the last.",
       "logo": "assets/bluetoon-logo.jpg"
