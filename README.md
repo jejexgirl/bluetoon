@@ -3,7 +3,7 @@
 No dependencies. Needs Node.js 18+.
 
 ## Run on your computer
-Double-click `start.bat` (or run `node server/main.mjs`) and open http://localhost:8080. The first start asks you to choose the dashboard password (or set `INITIAL_PASSWORD`).
+Double-click `start.bat` (or run `node server/main.mjs`) and open http://localhost:8090. The first start asks you to choose the dashboard password (or set `INITIAL_PASSWORD`).
 Do not open index.html as a file: YouTube refuses to play videos on file pages (Error 153) and the dashboard needs the server.
 
 ## Open the dashboard
