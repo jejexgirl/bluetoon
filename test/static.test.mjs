@@ -87,7 +87,7 @@ test("refresh: fills blanks, keeps hand-typed values, saves logos, skips fresh d
 });
 
 /* ---------- fake GitHub ---------- */
-function fakeGithub({ push = true, token = "github_pat_" + "a".repeat(30) } = {}) {
+function fakeGithub({ push = true, write = true, token = "github_pat_" + "a".repeat(30) } = {}) {
   const files = new Map(); let n = 0; const calls = [];
   const put = (path, text) => { files.set(path, { sha: "sha" + ++n, content: Buffer.from(text).toString("base64") }); };
   const json = (status, body) => new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -109,6 +109,7 @@ function fakeGithub({ push = true, token = "github_pat_" + "a".repeat(30) } = {}
         return json(f ? 200 : 201, { content: { sha: files.get(path).sha } });
       }
     }
+    if (m === "POST" && u.pathname === base + "/git/blobs") return write ? json(201, { sha: "blob" }) : json(403, { message: "Resource not accessible by personal access token" });
     if (m === "POST" && u.pathname === base + "/actions/workflows/pages.yml/dispatches") return new Response(null, { status: 204 });
     return json(404, { message: "Not Found" });
   };
@@ -129,6 +130,8 @@ test("github back end: connect checks write access and rejects bad tokens", asyn
   await assert.rejects(ro.api.connect(), (e) => e.status === 403 && /Contents: Read and write/.test(e.message));
   const bad = createGithubApi({ owner: "me", repo: "site", token: "github_pat_wrong" + "b".repeat(20), fetchImpl: ro.gh.fetchImpl, deps });
   await assert.rejects(bad.connect(), (e) => e.status === 401);
+  const readOnly = await setup({ write: false });
+  await assert.rejects(readOnly.api.connect(), (e) => e.status === 403 && /Read and write/.test(e.message) && /Resource not accessible/.test(e.message));
   const ok = await setup();
   assert.deepEqual(await ok.api.connect(), { branch: "main", repo: "me/site" });
 });
@@ -182,4 +185,23 @@ test("github back end: uploads, video/channel lookups, refresh, unknown routes",
   assert.equal(r.queued, true);
   assert.ok(gh.calls.some((c) => c.path.endsWith("/dispatches")));
   await assert.rejects(api.request("POST", "/api/password", {}), (e) => e.status === 404);
+});
+
+test("categories: validated, linked to channels/videos, dropped ids become null, published", async () => {
+  const doc = JSON.parse(await readFile(join(ROOT, "data", "site.json"), "utf8"));
+  const site = JSON.parse(JSON.stringify(doc.site));
+  site.categories.push({ id: "roblox", name: "Roblox", color: "#e2231a", blurb: "x", hidden: false });
+  site.videos[0].categoryId = "roblox";
+  site.videos[1].categoryId = "does-not-exist";
+  const { value, errors } = normalizeSite(site);
+  assert.deepEqual(errors, []);
+  assert.equal(value.categories.length, 2);
+  assert.equal(value.videos[0].categoryId, "roblox");
+  assert.equal(value.videos[1].categoryId, null);
+  assert.equal(value.channels[0].categoryId, "minecraft");
+  site.categories[0].color = "red;}body{display:none";
+  assert.ok(normalizeSite(site).errors.some((e) => /categories\[0\]\.color/.test(e)));
+  // old data files without categories still load
+  delete site.categories; site.categories = undefined;
+  assert.equal(normalizeSite(site).value.categories.length, 0);
 });

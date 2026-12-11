@@ -28,7 +28,7 @@ export async function build({ root, out }) {
   let stats = {};
   try { stats = JSON.parse(await readFile(join(root, "data", "stats.json"), "utf8")); } catch { /* none yet */ }
   const s = doc.site;
-  const pub = { brand: s.brand, theme: s.theme, channels: s.channels, services: s.services, about: s.about, accounts: s.accounts, videos: s.videos.filter((v) => !v.hidden).map((v) => ({ ...v, ...pick(stats[v.id]) })) };
+  const pub = { brand: s.brand, theme: s.theme, categories: s.categories || [], channels: s.channels, services: s.services, about: s.about, accounts: s.accounts, videos: s.videos.filter((v) => !v.hidden).map((v) => ({ ...v, ...pick(stats[v.id]) })) };
   await mkdir(join(out, "data"), { recursive: true });
   await writeFile(join(out, "data", "site.json"), JSON.stringify(pub));
   const idx = join(out, "index.html");

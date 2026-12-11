@@ -29,6 +29,17 @@ function sniffImage(b) {
   return null;
 }
 
+// Turns GitHub's 403 into a message that says exactly what to change on the token.
+function explain403(msg, headers) {
+  const need = headers.get("x-accepted-github-permissions") || "";
+  const scopes = headers.get("x-oauth-scopes");
+  let fix;
+  if (/organization.*(approv|forbids|policy)|SAML/i.test(msg)) fix = "The repository belongs to an organization that has not approved this token yet. An owner must approve it in the organization's Settings > Personal access tokens.";
+  else if (scopes !== null && !/\b(public_)?repo\b/.test(scopes)) fix = "This is a classic token without the \"repo\" scope. Make a fine-grained token instead (see the steps in the guide).";
+  else fix = "Edit the token on GitHub (Settings > Developer settings > Fine-grained tokens): Repository access must include this repository, and Permissions > Contents must be \"Read and write\" (not \"Read-only\"). Then sign in again.";
+  return `This token is not allowed to change the repository. ${fix}` + (need ? ` (GitHub needs: ${need})` : "") + (msg ? ` [GitHub: ${msg}]` : "");
+}
+
 const pickStats = (s) => (s ? { views: s.views, duration: s.duration, published: s.published } : {});
 
 export function createGithubApi({ owner, repo, token, fetchImpl, deps }) {
@@ -51,10 +62,11 @@ export function createGithubApi({ owner, repo, token, fetchImpl, deps }) {
     try { data = await res.json(); } catch { /* empty body */ }
     if (res.ok) return data;
     const msg = (data && data.message) || `GitHub error ${res.status}`;
-    if (res.status === 401) throw new ApiError("GitHub did not accept this token. Create a new one and try again.", 401, data);
+    if (res.status === 401) throw new ApiError("GitHub did not accept this token (wrong, expired or deleted). Create a new one and try again.", 401, data);
     if (res.status === 403 || res.status === 429) {
-      const limited = /rate limit/i.test(msg);
-      throw new ApiError(limited ? "GitHub says too many requests. Wait a few minutes." : "This token is not allowed to do that. It needs Contents: Read and write on this repository.", 403, data);
+      const limited = /rate limit/i.test(msg) || res.headers.get("x-ratelimit-remaining") === "0";
+      if (limited) throw new ApiError("GitHub says too many requests. Wait a few minutes.", 429, data);
+      throw new ApiError(explain403(msg, res.headers), 403, data);
     }
     if (res.status === 404) throw new ApiError("Not found. Check the repository name, and that the token was created for this repository.", 404, data);
     if (res.status === 409 || res.status === 422) throw new ApiError("The site was changed somewhere else. Reload the dashboard to continue.", 409, data);
@@ -75,6 +87,10 @@ export function createGithubApi({ owner, repo, token, fetchImpl, deps }) {
     const info = await gh("GET", repoPath);
     if (!info.permissions || !info.permissions.push) throw new ApiError("This token can read the repository but not change it. It needs Contents: Read and write.", 403);
     branch = info.default_branch || "main";
+    // "permissions.push" describes the GitHub account, not the token, so a token with Contents: Read-only
+    // passes the check above and then fails on Save. Creating a tiny unreferenced blob needs exactly
+    // Contents: write and changes nothing in the repository, so it proves the token can save.
+    await gh("POST", `${repoPath}/git/blobs`, { content: "", encoding: "utf-8" });
     return { branch, repo: info.full_name };
   }
 

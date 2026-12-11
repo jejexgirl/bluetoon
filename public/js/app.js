@@ -7,6 +7,7 @@
   let DATA = null;
   let videos = [];
   let activeFilter = "all";
+  let activeCat = "all";
 
   /* ---------- helpers ---------- */
   // Builds DOM with text nodes only, so content saved from the dashboard can never inject markup.
@@ -98,6 +99,58 @@
   const channelLabel = (v) => { const c = channelOf(v); return c ? c.name : v.channelName || ""; };
   const displayTitle = (v) => v.title || `Project ${pad(v.n)}`;
 
+  /* ---------- categories ---------- */
+  const HEXC = /^#[0-9a-f]{6}$/i;
+  const cats = () => (DATA.categories || []).filter((c) => !c.hidden);
+  const catById = (id) => cats().find((c) => c.id === id) || null;
+  const catIdOf = (v) => { const id = v.categoryId || (channelOf(v) || {}).categoryId || null; return catById(id) ? id : null; };
+  const catColor = (c) => (c && HEXC.test(c.color || "") ? c.color : null);
+  const inCat = (v) => activeCat === "all" || catIdOf(v) === activeCat;
+  const chInCat = (c) => activeCat === "all" || c.categoryId === activeCat || DATA.videos.some((v) => !v.hidden && v.channelId === c.id && catIdOf(v) === activeCat);
+  function catStats(c) {
+    const vids = DATA.videos.filter((v) => !v.hidden && catIdOf(v) === c.id);
+    const chans = DATA.channels.filter((ch) => ch.categoryId === c.id || vids.some((v) => v.channelId === ch.id));
+    return { vids, chans, views: vids.reduce((a, v) => a + (Number(v.views) || 0), 0) };
+  }
+  function selectCat(id, { scroll = false } = {}) {
+    activeCat = id === "all" || catById(id) ? id : "all";
+    activeFilter = "all";
+    try { history.replaceState(null, "", activeCat === "all" ? location.pathname + location.search : "#cat-" + activeCat); } catch { /* ignore */ }
+    renderCategories(); renderClients(); renderFilters(); renderCatNow();
+    if (scroll) $("#clients").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
+  }
+  function renderCategories() {
+    const list = cats().map((c) => [c, catStats(c)]).filter(([, s]) => s.vids.length || s.chans.length);
+    if (activeCat !== "all" && !list.some(([c]) => c.id === activeCat)) activeCat = "all";
+    const on = list.length > 0;
+    $("#categories").hidden = !on;
+    $("#navCats").hidden = !on;
+    if (!on) return;
+    $("#bins").replaceChildren(...list.map(([c, st], i) => {
+      const cover = safeImg(c.cover);
+      const stack = h("div", { class: "bin-stack", "aria-hidden": "true" },
+        cover ? h("img", { class: "bin-cover", src: cover, alt: "", loading: "lazy" })
+          : st.vids.slice(0, 3).map((v, k) => { const f = h("span", { class: "clip c" + k }); f.append(thumbImg(v.id)); return f; }));
+      const av = st.chans.slice(0, 4).map((ch) => safeImg(ch.avatar) ? h("img", { src: safeImg(ch.avatar), alt: "", width: 30, height: 30, loading: "lazy" }) : h("span", {}, ch.monogram || ch.name.slice(0, 2)));
+      const facts = [`${st.vids.length} video${st.vids.length === 1 ? "" : "s"}`, `${st.chans.length} channel${st.chans.length === 1 ? "" : "s"}`];
+      if (st.views >= 1000) facts.push(nf(st.views) + " views");
+      return h("button", { type: "button", class: "bin reveal", "aria-pressed": String(activeCat === c.id), style: `--d:${(i % 3) * 0.1}s` + (catColor(c) ? `;--cat:${catColor(c)}` : ""), onclick() { selectCat(activeCat === c.id ? "all" : c.id, { scroll: activeCat !== c.id }); } },
+        stack,
+        h("span", { class: "bin-body" },
+          h("span", { class: "bin-name", dir: "auto" }, c.name),
+          c.blurb ? h("span", { class: "bin-blurb", dir: "auto" }, c.blurb) : null,
+          h("span", { class: "bin-foot" }, h("span", { class: "bin-avs" }, av), h("span", { class: "bin-facts" }, facts.map((f) => h("span", {}, f))))));
+    }));
+    observeReveals($("#bins"));
+  }
+  function renderCatNow() {
+    const c = catById(activeCat), el = $("#catNowClients");
+    if (!c) { el.hidden = true; return; }
+    el.hidden = false;
+    el.style.setProperty("--cat", catColor(c) || "var(--accent2)");
+    el.replaceChildren(h("span", { class: "cat-dot", "aria-hidden": "true" }), "Showing ", h("b", { dir: "auto" }, c.name), h("button", { type: "button", class: "cat-clear", onclick: () => selectCat("all") }, "Show all"));
+  }
+
   /* ---------- brand / hero ---------- */
   function splitName(name) { const m = /^(.*?)(toon)$/i.exec(name); return m && m[1] ? [m[1], m[2]] : [name, ""]; }
   function renderBrand() {
@@ -118,7 +171,7 @@
   /* ---------- channels ---------- */
   function renderClients() {
     const grid = $("#clientGrid");
-    grid.replaceChildren(...DATA.channels.map((c, i) => {
+    grid.replaceChildren(...DATA.channels.filter(chInCat).map((c, i) => {
       const mono = () => h("div", { class: "avatar mono", "aria-hidden": "true" }, c.monogram || c.name.slice(0, 2));
       const av = safeImg(c.avatar);
       const avatar = av ? h("img", { class: "avatar", src: av, alt: `${c.name} channel logo`, width: 88, height: 88, loading: "lazy", onerror(e) { e.target.replaceWith(mono()); } }) : mono();
@@ -126,6 +179,7 @@
       return h("article", { class: "client reveal", style: `--d:${(i % 3) * 0.12}s` },
         banner ? h("img", { class: "client-banner", src: banner, alt: "", loading: "lazy" }) : null,
         h("div", { class: "client-top" }, avatar, h("div", {}, h("h3", { dir: "auto" }, c.name), h("div", { class: "handle" }, c.handle || ""))),
+        catById(c.categoryId) ? h("button", { type: "button", class: "cat-tag", style: catColor(catById(c.categoryId)) ? `--cat:${catColor(catById(c.categoryId))}` : null, onclick: () => selectCat(c.categoryId) }, catById(c.categoryId).name) : null,
         h("p", { dir: "auto" }, c.blurb || ""),
         safeHttps(c.url) ? h("a", { class: "btn btn-primary", href: c.url, target: "_blank", rel: "noopener noreferrer" }, "Visit channel") : null);
     }));
@@ -157,7 +211,8 @@
     const hover = v.views != null ? h("span", { class: "hv" }, EYE(), h("b", {}, Number(v.views).toLocaleString("en-US")), " views") : null;
     const btn = h("button", { class: "card-btn", type: "button", "aria-label": `Play video: ${displayTitle(v)}${v.views != null ? `, ${Number(v.views).toLocaleString("en-US")} views` : ""}` },
       h("div", { class: "thumb" }, thumbImg(v.id), h("span", { class: "idx" }, pad(v.n)), v.duration ? h("span", { class: "dur" }, fmtDur(v.duration)) : null, hover, play));
-    const card = h("article", { class: "card reveal" + (v.title ? "" : " pending"), "data-id": v.id, style: `--d:${(idx % 3) * 0.08}s` },
+    const cc = catColor(catById(catIdOf(v)));
+    const card = h("article", { class: "card reveal" + (v.title ? "" : " pending"), "data-id": v.id, style: `--d:${(idx % 3) * 0.08}s` + (cc ? `;--cat:${cc}` : "") },
       btn, h("h3", { dir: "auto" }, displayTitle(v)), h("div", { class: "meta" }, metaNodes(v)));
     $(".thumb", card).addEventListener("pointermove", (e) => {
       const r = e.currentTarget.getBoundingClientRect();
@@ -173,8 +228,14 @@
     observeReveals(grid);
   }
   function renderFilters() {
+    const cbox = $("#catFilters"), list = cats().filter((c) => videos.some((v) => catIdOf(v) === c.id));
+    cbox.hidden = list.length < 1;
+    if (!cbox.hidden) {
+      const mkc = (label, key, color) => h("button", { type: "button", class: "chip cat-chip", "aria-pressed": String(activeCat === key), style: color ? `--cat:${color}` : null, onclick() { selectCat(key); } }, key === "all" ? null : h("span", { class: "cat-dot", "aria-hidden": "true" }), label);
+      cbox.replaceChildren(mkc("All categories", "all"), ...list.map((c) => mkc(c.name, c.id, catColor(c))));
+    }
     const box = $("#filters");
-    const labels = [...new Set(videos.map(channelLabel).filter(Boolean))];
+    const labels = [...new Set(videos.filter(inCat).map(channelLabel).filter(Boolean))];
     if (activeFilter !== "all" && !labels.includes(activeFilter)) activeFilter = "all";
     if (labels.length < 2) { box.hidden = true; applyFilter(); return; }
     box.hidden = false;
@@ -183,7 +244,7 @@
     applyFilter();
   }
   function applyFilter() {
-    videos.forEach((v) => { const card = $(`.card[data-id="${v.id}"]`); if (card) card.hidden = !(activeFilter === "all" || channelLabel(v) === activeFilter); });
+    videos.forEach((v) => { const card = $(`.card[data-id="${v.id}"]`); if (card) card.hidden = !(inCat(v) && (activeFilter === "all" || channelLabel(v) === activeFilter)); });
   }
 
   /* ---------- services / about / contact ---------- */
@@ -422,9 +483,11 @@
   function renderAll() {
     applyTheme(DATA.theme);
     renderBrand();
-    renderClients();
     renderGrid();
+    renderCategories();
+    renderClients();
     renderFilters();
+    renderCatNow();
     renderServices();
     renderAbout();
     renderContact();
@@ -433,6 +496,8 @@
   async function boot() {
     $("#year").textContent = new Date().getFullYear();
     DATA = await load();
+    const m = /^#cat-([a-z0-9-]{1,40})$/.exec(location.hash);
+    if (m) activeCat = m[1];
     renderAll();
     initNav();
     initCursor();

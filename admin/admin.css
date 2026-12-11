@@ -107,3 +107,8 @@ body.studio-open { overflow: hidden; }
 .st-colors { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .st-check { display: flex; align-items: center; gap: 10px; padding: 6px 0; cursor: pointer; }
 .st-check input { width: 18px; height: 18px; }
+
+/* categories */
+.st-between { justify-content: space-between; align-items: center; }
+.st-between select { min-height: 40px; }
+.st-color input[type="color"] { width: 64px; height: 40px; padding: 2px; border-radius: 10px; border: 1.5px solid var(--s-line); background: var(--s-panel); }

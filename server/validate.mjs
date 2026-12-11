@@ -67,6 +67,32 @@ export function normalizeSite(input) {
   };
   if (b.logo && !imagePath(b.logo)) err("brand.logo", "invalid image path");
 
+  // categories (e.g. Minecraft): channels and videos are grouped under them on the site
+  const categories = [];
+  const seenCat = new Set();
+  const cats = input.categories === undefined ? [] : input.categories;
+  if (!Array.isArray(cats)) err("categories", "must be a list");
+  else if (cats.length > 24) err("categories", "too many (max 24)");
+  else cats.forEach((c, i) => {
+    const p = `categories[${i}]`;
+    if (!isObj(c)) return err(p, "invalid");
+    const name = cleanText(c.name, 40);
+    if (!name) return err(p + ".name", "required");
+    let id = typeof c.id === "string" && ID_RE.test(c.id) ? c.id : newId("cat");
+    while (seenCat.has(id)) id = newId("cat");
+    seenCat.add(id);
+    if (c.cover && !imagePath(c.cover)) err(p + ".cover", "invalid image path");
+    if (c.color != null && c.color !== "" && !(typeof c.color === "string" && HEX_RE.test(c.color))) err(p + ".color", "must be a colour like #2f6bff");
+    categories.push({
+      id, name,
+      blurb: cleanText(c.blurb, 220),
+      color: typeof c.color === "string" && HEX_RE.test(c.color) ? c.color.toLowerCase() : null,
+      cover: imagePath(c.cover),
+      hidden: c.hidden === true,
+    });
+  });
+  const catOf = (x) => (typeof x === "string" && seenCat.has(x) ? x : null);
+
   // channels
   const channels = [];
   const seenCh = new Set();
@@ -91,6 +117,7 @@ export function normalizeSite(input) {
       avatar: imagePath(c.avatar),
       banner: imagePath(c.banner),
       monogram: cleanText(c.monogram, 3) || name.slice(0, 2),
+      categoryId: catOf(c.categoryId),
     });
   });
 
@@ -113,6 +140,7 @@ export function normalizeSite(input) {
       channelName: cleanText(v.channelName, 80),
       channelUrl: safeUrl(v.channelUrl, YT_HOSTS) || "",
       hidden: v.hidden === true,
+      categoryId: catOf(v.categoryId), // null = same category as its channel
     });
   });
 
@@ -182,5 +210,5 @@ export function normalizeSite(input) {
   };
 
   if (errors.length) return { errors };
-  return { value: { brand, channels, videos, services, about, accounts, theme }, errors: [] };
+  return { value: { brand, categories, channels, videos, services, about, accounts, theme }, errors: [] };
 }

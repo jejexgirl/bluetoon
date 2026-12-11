@@ -29,6 +29,7 @@
   </a>
   <button class="nav-toggle" id="navToggle" aria-expanded="false" aria-controls="navLinks" aria-label="Open menu"><span></span><span></span></button>
   <nav class="nav-links" id="navLinks" aria-label="Primary">
+    <a href="#categories" id="navCats">Categories</a>
     <a href="#clients">Channels</a>
     <a href="#work">Work</a>
     <a href="#services">Services</a>
@@ -69,6 +70,17 @@
     </div>
   </section>
 
+  <section class="section cats-section" id="categories" aria-labelledby="catsTitle" hidden>
+    <div class="wrap">
+      <header class="section-head reveal">
+        <p class="eyebrow">Project bins</p>
+        <h2 id="catsTitle">Browse by category</h2>
+        <p class="lede">Pick a category to see only its channels and videos.</p>
+      </header>
+      <div class="bins" id="bins" role="group" aria-label="Categories"></div>
+    </div>
+  </section>
+
   <section class="section" id="clients" aria-labelledby="clientsTitle">
     <div class="wrap">
       <header class="section-head reveal">
@@ -76,6 +88,7 @@
         <h2 id="clientsTitle">Featured channels</h2>
         <p class="lede">YouTube channels whose videos I have edited. They belong to their creators; the work shown here is mine.</p>
       </header>
+      <p class="cat-now" id="catNowClients" hidden></p>
       <div class="client-grid" id="clientGrid"></div>
     </div>
   </section>
@@ -87,6 +100,7 @@
         <h2 id="workTitle">Watch the work</h2>
         <p class="lede">Real videos. Click any one to play it right here.</p>
       </header>
+      <div class="filters cat-filters" id="catFilters" role="group" aria-label="Filter projects by category" hidden></div>
       <div class="filters reveal" id="filters" role="group" aria-label="Filter projects by channel" hidden></div>
       <div class="grid" id="grid"></div>
     </div>

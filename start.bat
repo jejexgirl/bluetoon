@@ -1,5 +1,4 @@
 @echo off
-rem Double-click to run BlueToon on http://localhost:8080 (the dashboard and YouTube playback need the server).
 cd /d "%~dp0"
 where node >nul 2>&1
 if errorlevel 1 (
@@ -7,10 +6,12 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
+set PORT=8090
+set HOST=127.0.0.1
 if not exist data\auth.json (
-  echo First start: choose the dashboard password ^(at least 12 characters, a long phrase is best^).
+  echo First start: choose the dashboard password ^(at least 12 characters^).
   set /p INITIAL_PASSWORD=Password: 
 )
-start "" http://localhost:8080
+start "" http://localhost:8090
 node server\main.mjs
 pause

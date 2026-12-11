@@ -21,12 +21,18 @@ window.PORTFOLIO = {
     effects: { grain: true, cursor: true, timeline: true, ghost: true, portrait: true, rec: true },
   },
 
+  // Categories group channels and videos (edited from the dashboard, Categories tab).
+  categories: [
+    { id: "minecraft", name: "Minecraft", blurb: "Challenges, hardcore runs, speedruns and SMP stories cut for Arabic Minecraft channels.", color: "#3fbf5f", cover: null, hidden: false },
+  ],
+
   channels: [
     {
       id: "restextra",
       name: "REST EXTRA",
       handle: "@RESTEXTRA",
       url: "https://www.youtube.com/@RESTEXTRA",
+      categoryId: "minecraft",
       avatar: "assets/restextra-avatar.jpg",
       banner: null,
       monogram: "RE",
@@ -37,6 +43,7 @@ window.PORTFOLIO = {
       name: "xBlue | بلو",
       handle: "@XBlueToon",
       url: "https://www.youtube.com/@XBlueToon",
+      categoryId: "minecraft",
       avatar: "assets/xbluetoon-avatar.jpg",
       banner: null,
       monogram: "xB",

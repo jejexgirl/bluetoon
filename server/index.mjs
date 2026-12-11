@@ -67,7 +67,7 @@ export async function createApp({ dataDir, publicDir, adminDir, defaultAuthPath,
   const pickStats = (s) => (s ? { views: s.views, duration: s.duration, published: s.published } : {});
   const siteView = (includeHidden) => {
     const s = store.site;
-    return { brand: s.brand, theme: s.theme, channels: s.channels, services: s.services, about: s.about, accounts: s.accounts, videos: s.videos.filter((v) => includeHidden || !v.hidden).map((v) => ({ ...v, ...pickStats(store.stats[v.id]) })) };
+    return { brand: s.brand, theme: s.theme, categories: s.categories || [], channels: s.channels, services: s.services, about: s.about, accounts: s.accounts, videos: s.videos.filter((v) => includeHidden || !v.hidden).map((v) => ({ ...v, ...pickStats(store.stats[v.id]) })) };
   };
 
   async function refreshStats(ids) {

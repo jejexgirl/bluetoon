@@ -35,9 +35,11 @@ export async function openDashboard({ csrf, BT, backend }) {
   }
 
   /* ---------- state ---------- */
-  let rev = 0, draft = null, dirty = false, tab = "videos", saving = false, saveErrors = [], addLog = [];
+  let rev = 0, draft = null, dirty = false, tab = "categories", vidCat = "any", saving = false, saveErrors = [], addLog = [];
   const loaded = await api("GET", "/api/admin/site");
   rev = loaded.rev; draft = clone(loaded.site);
+  const fixCats = () => { draft.categories = Array.isArray(draft.categories) ? draft.categories : []; };
+  fixCats();
 
   /* ---------- shell ---------- */
   const css = h("link", { rel: "stylesheet", href: url("_admin/admin.css"), id: "studioCss" });
@@ -89,14 +91,14 @@ export async function openDashboard({ csrf, BT, backend }) {
 
   async function reloadFromServer() {
     const d = await api("GET", "/api/admin/site");
-    rev = d.rev; draft = clone(d.site); dirty = false; saveErrors = []; BT.applyTheme(draft.theme); paintStatus(); renderTab();
+    rev = d.rev; draft = clone(d.site); fixCats(); dirty = false; saveErrors = []; BT.applyTheme(draft.theme); paintStatus(); renderTab();
   }
   async function save() {
     if (saving || !dirty) return;
     saving = true; saveErrors = []; paintStatus();
     try {
       const data = await api("PUT", "/api/site", { rev, site: draft });
-      rev = data.rev; draft = clone(data.site); dirty = false;
+      rev = data.rev; draft = clone(data.site); fixCats(); dirty = false;
       BT.render(clone(data.site));
       say(onGithub ? "Saved to GitHub. The site updates in about a minute." : "Saved. The live site is updated.");
     } catch (e) {
@@ -160,10 +162,10 @@ export async function openDashboard({ csrf, BT, backend }) {
   }
 
   /* ---------- tabs ---------- */
-  const TABS = [["videos", "Videos"], ["channels", "Channels"], ["accounts", "Accounts"], ["services", "Services"], ["design", "Design"], ["profile", "Profile and About"], ["security", "Security"]].filter(([k]) => !(onGithub && k === "security"));
+  const TABS = [["categories", "Categories"], ["videos", "Videos"], ["channels", "Channels"], ["accounts", "Accounts"], ["services", "Services"], ["design", "Design"], ["profile", "Profile and About"], ["security", "Security"]].filter(([k]) => !(onGithub && k === "security"));
   function renderTab() {
-    tabs.replaceChildren(...TABS.map(([k, t]) => h("button", { type: "button", class: "st-tab", "aria-current": String(tab === k), onclick() { tab = k; renderTab(); } }, t, k === "videos" ? h("em", {}, String(draft.videos.length)) : k === "channels" ? h("em", {}, String(draft.channels.length)) : null)));
-    const view = { videos: tabVideos, channels: tabChannels, accounts: tabAccounts, services: tabServices, design: tabDesign, profile: tabProfile, security: tabSecurity }[tab]();
+    tabs.replaceChildren(...TABS.map(([k, t]) => h("button", { type: "button", class: "st-tab", "aria-current": String(tab === k), onclick() { tab = k; renderTab(); } }, t, k === "categories" ? h("em", {}, String(draft.categories.length)) : k === "videos" ? h("em", {}, String(draft.videos.length)) : k === "channels" ? h("em", {}, String(draft.channels.length)) : null)));
+    const view = { categories: tabCategories, videos: tabVideos, channels: tabChannels, accounts: tabAccounts, services: tabServices, design: tabDesign, profile: tabProfile, security: tabSecurity }[tab]();
     main.replaceChildren(
       saveErrors.length ? h("div", { class: "st-errors", role: "alert" }, h("b", {}, "Could not save:"), h("ul", {}, saveErrors.map((e) => h("li", {}, e)))) : null,
       view);
@@ -210,13 +212,17 @@ export async function openDashboard({ csrf, BT, backend }) {
       } catch (e) { say(e.message); }
       renderTab();
     });
-    const list = h("div", { class: "st-list" }, draft.videos.map((v, i) => sortRow(draft.videos, i, videoBody(v), renderTab)));
+    const catOfV = (v) => v.categoryId || (draft.channels.find((c) => c.id === v.channelId) || {}).categoryId || "";
+    const shown = draft.videos.map((v, i) => [v, i]).filter(([v]) => vidCat === "any" || catOfV(v) === (vidCat === "none" ? "" : vidCat));
+    const list = h("div", { class: "st-list" }, shown.map(([v, i]) => sortRow(draft.videos, i, videoBody(v), renderTab)));
+    const filt = h("select", { "aria-label": "Show videos of category" }, [["any", "All categories"], ...draft.categories.map((c) => [c.id, c.name]), ["none", "No category"]].map(([v, t]) => h("option", { value: v }, t)));
+    filt.value = vidCat; filt.addEventListener("change", () => { vidCat = filt.value; renderTab(); });
     return h("div", {},
       head("Videos", "Everything here appears in the Work section, in this order. Thumbnails and view counts come from YouTube automatically."),
       h("section", { class: "st-card" }, h("h2", {}, "Add videos"), field("YouTube links", ta, "youtu.be, youtube.com/watch, shorts and embed links all work."), h("div", { class: "st-inline" }, addBtn, refresh),
         addLog.length ? h("ul", { class: "st-log" }, addLog.map((l) => h("li", { class: l.bad ? "bad" : "ok" }, l.msg))) : null),
-      h("h2", { class: "st-sub" }, `${draft.videos.length} video(s)`),
-      draft.videos.length ? list : h("p", { class: "st-empty" }, "No videos yet. Paste a link above."));
+      h("div", { class: "st-inline st-between" }, h("h2", { class: "st-sub" }, `${shown.length} of ${draft.videos.length} video(s)`), draft.categories.length ? filt : null),
+      shown.length ? list : h("p", { class: "st-empty" }, "No videos yet. Paste a link above."));
   }
   function videoBody(v) {
     const chOpts = [["", "(no channel)"], ...draft.channels.map((c) => [c.id, c.name])];
@@ -238,8 +244,53 @@ export async function openDashboard({ csrf, BT, backend }) {
       h("div", { class: "st-fields" },
         text(v, "title", { label: "Title", max: 200, placeholder: "Video title" }),
         h("div", { class: "st-two" }, select(v, "channelId", chOpts, { label: "Channel" }),
+          draft.categories.length ? select(v, "categoryId", [["", "Same as its channel"], ...draft.categories.map((c) => [c.id, c.name])], { label: "Category" }) : null),
+        h("div", { class: "st-two" },
           h("label", { class: "st-check" }, h("input", { type: "checkbox", checked: !v.hidden, onchange(e) { v.hidden = !e.target.checked; mark(); } }), h("span", {}, "Show on the site"))),
         h("p", { class: "st-meta" }, stats), create));
+  }
+
+  /* Categories */
+  const SUGGEST = [["Minecraft", "#3fbf5f"], ["Roblox", "#e2231a"], ["Fortnite", "#9d4dbb"], ["GTA", "#f5a623"], ["Vlogs", "#ff5a8a"], ["Shorts", "#ff0033"], ["Gaming", "#6fa0ff"]];
+  const slug = (name) => { const b = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30); let id = b || rid("cat"); while (draft.categories.some((c) => c.id === id)) id = rid(b || "cat"); return id; };
+  function addCategory(name, color) {
+    name = name.trim().slice(0, 40);
+    if (!name) return;
+    draft.categories.push({ id: slug(name), name, blurb: "", color: color || "#6fa0ff", cover: null, hidden: false });
+    mark(); renderTab(); say(`"${name}" added. Now pick its channels below.`);
+  }
+  function tabCategories() {
+    const name = h("input", { type: "text", maxlength: "40", placeholder: "e.g. Minecraft", dir: "auto" });
+    const add = h("button", { class: "st-btn primary", type: "button", onclick: () => addCategory(name.value) }, "Add category");
+    name.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addCategory(name.value); } });
+    const quick = SUGGEST.filter(([n]) => !draft.categories.some((c) => c.name.toLowerCase() === n.toLowerCase()))
+      .map(([n, col]) => h("button", { class: "st-btn small", type: "button", onclick: () => addCategory(n, col) }, "+ " + n));
+    return h("div", {},
+      head("Categories", "Group channels and videos (Minecraft, Roblox, Vlogs...). Each category becomes a card on the site; clicking it shows only its channels and videos."),
+      h("section", { class: "st-card" }, h("h2", {}, "Add a category"), h("div", { class: "st-inline" }, name, add),
+        quick.length ? h("div", { class: "st-inline st-wrap" }, h("small", { class: "st-meta" }, "Quick add:"), quick) : null),
+      draft.categories.length ? h("div", { class: "st-list" }, draft.categories.map((c, i) => sortRow(draft.categories, i, categoryBody(c), renderTab, {
+        onDelete: (gone) => { draft.channels.forEach((x) => { if (x.categoryId === gone.id) x.categoryId = null; }); draft.videos.forEach((x) => { if (x.categoryId === gone.id) x.categoryId = null; }); },
+      }))) : h("p", { class: "st-empty" }, "No categories yet. Without categories the site looks exactly as before."));
+  }
+  function categoryBody(c) {
+    const col = h("input", { type: "color", "aria-label": "Category colour" });
+    col.value = c.color || "#6fa0ff";
+    col.addEventListener("input", () => { c.color = col.value.toLowerCase(); mark(); });
+    const chans = draft.channels.map((ch) => {
+      const box = h("input", { type: "checkbox", checked: ch.categoryId === c.id });
+      box.addEventListener("change", () => { ch.categoryId = box.checked ? c.id : null; mark(); renderTab(); });
+      return h("label", { class: "st-check" }, box, h("span", { dir: "auto" }, ch.name + (ch.categoryId && ch.categoryId !== c.id ? ` (now in ${(draft.categories.find((k) => k.id === ch.categoryId) || {}).name || "?"})` : "")));
+    });
+    const inCh = new Set(draft.channels.filter((ch) => ch.categoryId === c.id).map((ch) => ch.id));
+    const nVid = draft.videos.filter((v) => v.categoryId === c.id || (!v.categoryId && inCh.has(v.channelId))).length;
+    const see = h("button", { class: "st-btn small", type: "button", onclick() { vidCat = c.id; tab = "videos"; renderTab(); } }, `See its ${nVid} video(s)`);
+    return h("div", { class: "st-fields" },
+      h("div", { class: "st-two" }, text(c, "name", { label: "Name", max: 40 }), h("label", { class: "st-field st-color" }, h("span", {}, "Colour (small tag on the site)"), col)),
+      text(c, "blurb", { label: "Short description", max: 220, area: true }),
+      h("div", { class: "st-field" }, h("span", {}, "Channels in this category (their videos come with them)"), draft.channels.length ? h("div", { class: "st-stack" }, chans) : h("small", {}, "Add channels first.")),
+      h("div", { class: "st-two" }, imageField(c, "cover", "Cover image (optional, otherwise its video thumbnails are used)", { round: false }),
+        h("div", { class: "st-stack" }, h("label", { class: "st-check" }, h("input", { type: "checkbox", checked: !c.hidden, onchange(e) { c.hidden = !e.target.checked; mark(); } }), h("span", {}, "Show on the site")), h("p", { class: "st-meta" }, `${inCh.size} channel(s), ${nVid} video(s)`), see)));
   }
 
   /* Channels */
@@ -251,7 +302,7 @@ export async function openDashboard({ csrf, BT, backend }) {
       add.disabled = true; add.textContent = "Reading channel...";
       try {
         const i = await api("POST", "/api/channel-info", { url: url.value.trim() });
-        draft.channels.push({ id: rid("ch"), name: i.name, handle: i.handle || "", url: i.url, blurb: i.blurb || "", avatar: i.avatar || null, banner: null, monogram: i.name.slice(0, 2) });
+        draft.channels.push({ id: rid("ch"), name: i.name, handle: i.handle || "", url: i.url, blurb: i.blurb || "", avatar: i.avatar || null, banner: null, monogram: i.name.slice(0, 2), categoryId: null });
         mark(); url.value = ""; say(i.pending ? "Channel added. Its name, logo and description are filled in a minute after you save." : "Channel added with its name and logo.");
       } catch (e) { say(e.message); }
       renderTab();
@@ -266,6 +317,7 @@ export async function openDashboard({ csrf, BT, backend }) {
     return h("div", { class: "st-fields" },
       h("div", { class: "st-two" }, text(c, "name", { label: "Name", max: 60 }), text(c, "handle", { label: "Handle", max: 40, placeholder: "@handle", dir: "ltr" })),
       text(c, "url", { label: "Channel link (https)", max: 300, type: "url", dir: "ltr" }),
+      draft.categories.length ? select(c, "categoryId", [["", "(no category)"], ...draft.categories.map((k) => [k.id, k.name])], { label: "Category (its videos go here too)" }) : null,
       text(c, "blurb", { label: "Short description", max: 220, area: true }),
       h("div", { class: "st-two" }, imageField(c, "avatar", "Logo / avatar"), imageField(c, "banner", "Banner (optional)", { round: false })),
       text(c, "monogram", { label: "Initials (used when there is no logo)", max: 3 }));
