@@ -1,5 +1,5 @@
 {
-  "rev": 12,
+  "rev": 13,
   "site": {
     "brand": {
       "name": "BlueToon",
@@ -20,6 +20,14 @@
       {
         "id": "animation-storytelling",
         "name": "Animation & Storytelling",
+        "blurb": "",
+        "color": "#6fa0ff",
+        "cover": null,
+        "hidden": false
+      },
+      {
+        "id": "v-tubers",
+        "name": "V-Tubers",
         "blurb": "",
         "color": "#6fa0ff",
         "cover": null,
@@ -80,7 +88,7 @@
         "avatar": "uploads/e5c95fa4d7913b61011b12e1.jpg",
         "banner": "uploads/0874da649644b18ab7adec79.jpg",
         "monogram": "@M",
-        "categoryId": null
+        "categoryId": "v-tubers"
       }
     ],
     "videos": [
