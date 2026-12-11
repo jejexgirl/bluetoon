@@ -1,5 +1,5 @@
 {
-  "rev": 6,
+  "rev": 7,
   "site": {
     "brand": {
       "name": "BlueToon",
@@ -14,6 +14,14 @@
         "name": "Minecraft",
         "blurb": "Challenges, hardcore runs, speedruns and SMP stories cut for Arabic Minecraft channels.",
         "color": "#3fbf5f",
+        "cover": null,
+        "hidden": false
+      },
+      {
+        "id": "roblox",
+        "name": "Roblox",
+        "blurb": "",
+        "color": "#e2231a",
         "cover": null,
         "hidden": false
       }
