@@ -5,7 +5,8 @@ import { join, extname } from "node:path";
 import { createStore } from "./store.mjs";
 import { Sessions, AttemptLimiter, RateBucket, Semaphore, hashPassword, verifyPassword, sniffImage, securityHeaders } from "./security.mjs";
 import { normalizeSite } from "./validate.mjs";
-import { parseVideoId, parseChannelUrl } from "./youtube.mjs";
+import { parseChannelUrl } from "./youtube.mjs";
+import { parseMediaLink } from "./validate.mjs";
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif", ".ico": "image/x-icon" };
 const PUBLIC_FILE = /^\/(index\.html|css\/[\w.-]+\.css|js\/[\w.-]+\.js|assets\/[\w.-]+\.(?:jpe?g|png|webp|gif|ico))$/;
@@ -15,7 +16,7 @@ const COOKIE = "bt_sid";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const httpErr = (status, message, extra) => Object.assign(new Error(message), { status, extra });
 
-export async function createApp({ dataDir, publicDir, adminDir, defaultAuthPath, youtube, trustProxy = false, background = true, log = console }) {
+export async function createApp({ dataDir, publicDir, adminDir, defaultAuthPath, youtube, media = null, trustProxy = false, background = true, log = console }) {
   const store = await createStore({ dataDir, publicDir, defaultAuthPath });
   const sessions = new Sessions();
   const loginLimiter = new AttemptLimiter();
@@ -70,6 +71,7 @@ export async function createApp({ dataDir, publicDir, adminDir, defaultAuthPath,
     return { brand: s.brand, theme: s.theme, categories: s.categories || [], channels: s.channels, services: s.services, about: s.about, accounts: s.accounts, videos: s.videos.filter((v) => includeHidden || !v.hidden).map((v) => ({ ...v, ...pickStats(store.stats[v.id]) })) };
   };
 
+  const ytIds = () => store.site.videos.filter((v) => (v.source || "youtube") === "youtube").map((v) => v.id);
   async function refreshStats(ids) {
     let ok = 0, failed = 0; const queue = [...ids];
     await Promise.all(Array.from({ length: 3 }, async () => {
@@ -144,9 +146,20 @@ export async function createApp({ dataDir, publicDir, adminDir, defaultAuthPath,
       const inputs = Array.isArray(body.inputs) ? body.inputs.slice(0, 20) : [];
       const results = [];
       for (const input of inputs) {
-        const id = parseVideoId(typeof input === "string" ? input.slice(0, 300) : "");
-        if (!id) { results.push({ input, ok: false, error: "Not a YouTube video link" }); continue; }
-        try { const info = await youtube.videoInfo(id); await store.setStats(id, info); results.push({ input, ok: true, id, info }); }
+        const link = parseMediaLink(typeof input === "string" ? input.slice(0, 500) : "");
+        if (!link) { results.push({ input, ok: false, error: "Not a YouTube, Google Drive or Vimeo link, or a direct .mp4/.webm file link" }); continue; }
+        if (link.source !== "youtube") {
+          const info = { id: link.id, title: "", channelName: "", channelUrl: "" };
+          try {
+            const got = media ? await media.info(link.source, link.ref) : {};
+            if (got.title) info.title = got.title;
+            if (got.cover) { try { info.cover = await saveUpload(got.cover); } catch { /* cover can be uploaded by hand */ } }
+          } catch { /* title and cover can be typed / uploaded by hand */ }
+          results.push({ input, ok: true, id: link.id, source: link.source, ref: link.ref, info });
+          continue;
+        }
+        const id = link.ref;
+        try { const info = await youtube.videoInfo(id); await store.setStats(id, info); results.push({ input, ok: true, id, source: "youtube", ref: id, info }); }
         catch (e) { results.push({ input, ok: false, id, error: String(e.message || "Could not read this video").slice(0, 200) }); }
       }
       return send(req, res, 200, { results });
@@ -166,7 +179,7 @@ export async function createApp({ dataDir, publicDir, adminDir, defaultAuthPath,
 
     if (m === "POST" && p === "/api/refresh-stats") {
       requireAuth(req, { mutating: true });
-      const r = await refreshStats(store.site.videos.map((v) => v.id));
+      const r = await refreshStats(ytIds());
       return send(req, res, 200, { ...r, site: siteView(true) });
     }
 
@@ -229,7 +242,7 @@ export async function createApp({ dataDir, publicDir, adminDir, defaultAuthPath,
 
   const timers = [setInterval(() => { sessions.sweep(); loginLimiter.sweep(); bucket.sweep(); }, 60e3)];
   if (background) {
-    const run = () => refreshStats(store.site.videos.map((v) => v.id)).then((r) => log.info?.(`[stats] refreshed ${r.ok} video(s), ${r.failed} failed`)).catch(() => {});
+    const run = () => refreshStats(ytIds()).then((r) => log.info?.(`[stats] refreshed ${r.ok} video(s), ${r.failed} failed`)).catch(() => {});
     timers.push(setTimeout(run, 5000), setInterval(run, 6 * 3600e3));
   }
   timers.forEach((t) => t.unref?.());

@@ -1,27 +1,13 @@
 // Fetches public YouTube data on the server. Only fixed YouTube/Google hosts are ever contacted,
 // and only with values that were validated first (11-character video ids, youtube.com channel links).
-import { VIDEO_ID_RE } from "./validate.mjs";
+import { VIDEO_ID_RE, parseVideoId } from "./validate.mjs";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 const IMG_HOSTS = ["yt3.googleusercontent.com", "yt3.ggpht.com", "i.ytimg.com"];
 const MAX_TEXT = 3 * 1024 * 1024;
 const MAX_IMG = 4 * 1024 * 1024;
 
-export function parseVideoId(input) {
-  if (typeof input !== "string") return null;
-  const s = input.trim();
-  if (VIDEO_ID_RE.test(s)) return s;
-  let u;
-  try { u = new URL(/^https?:\/\//i.test(s) ? s : "https://" + s); } catch { return null; }
-  const host = u.hostname.replace(/^(www|m)\./, "");
-  let id = null;
-  if (host === "youtu.be") id = u.pathname.split("/")[1];
-  else if (host === "youtube.com" || host === "youtube-nocookie.com") {
-    if (u.pathname === "/watch") id = u.searchParams.get("v");
-    else { const m = /^\/(shorts|embed|live|v)\/([^/?#]+)/.exec(u.pathname); if (m) id = m[2]; }
-  }
-  return id && VIDEO_ID_RE.test(id) ? id : null;
-}
+export { parseVideoId };
 
 export function parseChannelUrl(input) {
   if (typeof input !== "string") return null;

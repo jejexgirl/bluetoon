@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { createApp } from "./index.mjs";
 import { createYoutube } from "./youtube.mjs";
+import { createMedia } from "./media.mjs";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const port = Number(process.env.PORT) || 8080;
@@ -16,6 +17,7 @@ const app = await createApp({
   adminDir: resolve(root, "admin"),
   defaultAuthPath: resolve(root, "server", "default-auth.json"),
   youtube: createYoutube(),
+  media: createMedia(),
   trustProxy: process.env.TRUST_PROXY === "1",
 });
 app.server.listen(port, host, () => {

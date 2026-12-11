@@ -5,6 +5,7 @@ const TYPE_LABELS = { email: "Email", discord: "Discord", instagram: "Instagram"
 const rid = (p) => `${p}-${Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, "0")).join("")}`;
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const norm = (t) => (t || "").toLowerCase().replace(/[\s|]+/g, "");
+const SRC_NAME = { youtube: "YouTube", drive: "Google Drive", vimeo: "Vimeo", file: "Video file" };
 const compact = (n) => (n >= 1e9 ? (n / 1e9).toFixed(1) + "B" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "K" : String(n)).replace(".0", "");
 const dur = (s) => { const hh = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60; return (hh ? hh + ":" + String(m).padStart(2, "0") : m) + ":" + String(ss).padStart(2, "0"); };
 
@@ -35,7 +36,7 @@ export async function openDashboard({ csrf, BT, backend }) {
   }
 
   /* ---------- state ---------- */
-  let rev = 0, draft = null, dirty = false, tab = "categories", vidCat = "any", saving = false, saveErrors = [], addLog = [];
+  let rev = 0, draft = null, dirty = false, tab = "categories", vidCat = "any", addTo = "", saving = false, saveErrors = [], addLog = [];
   const loaded = await api("GET", "/api/admin/site");
   rev = loaded.rev; draft = clone(loaded.site);
   const fixCats = () => { draft.categories = Array.isArray(draft.categories) ? draft.categories : []; };
@@ -181,8 +182,11 @@ export async function openDashboard({ csrf, BT, backend }) {
     return c ? c.id : null;
   }
   function tabVideos() {
-    const ta = h("textarea", { id: "addLinks", rows: "3", placeholder: "Paste YouTube links, one per line\nhttps://youtu.be/xxxxxxxxxxx", dir: "ltr", spellcheck: "false" });
+    const ta = h("textarea", { id: "addLinks", rows: "3", placeholder: "Paste video links, one per line:\nYouTube, Google Drive, Vimeo, or a direct .mp4 link", dir: "ltr", spellcheck: "false" });
     const addBtn = h("button", { class: "st-btn primary", type: "button" }, "Fetch and add");
+    const toCh = h("select", { "aria-label": "Channel for the new videos" }, [["", "Channel: detect automatically"], ...draft.channels.map((c) => [c.id, "Channel: " + c.name])].map(([v, t]) => h("option", { value: v }, t)));
+    toCh.value = draft.channels.some((c) => c.id === addTo) ? addTo : "";
+    toCh.addEventListener("change", () => { addTo = toCh.value; });
     addBtn.addEventListener("click", async () => {
       const inputs = ta.value.split(/\s+/).map((s) => s.trim()).filter(Boolean);
       if (!inputs.length) return;
@@ -191,9 +195,12 @@ export async function openDashboard({ csrf, BT, backend }) {
         const { results } = await api("POST", "/api/video-info", { inputs });
         addLog = results.map((r) => {
           if (!r.ok) return { bad: true, msg: `${r.input}: ${r.error}` };
-          if (draft.videos.some((v) => v.id === r.id)) return { bad: true, msg: `${r.id}: already in your list` };
-          draft.videos.push({ id: r.id, title: r.info.title || "", channelName: r.info.channelName || "", channelUrl: r.info.channelUrl || "", channelId: matchChannel(r.info.channelName), hidden: false, views: r.info.views, duration: r.info.duration });
-          return { msg: `Added: ${r.info.title || r.id}` + (r.info.pending ? " (title and views are filled in a minute after you save)" : "") };
+          const source = r.source || "youtube", ref = r.ref || r.id;
+          if (draft.videos.some((v) => v.id === r.id || ((v.source || "youtube") === source && (v.ref || v.id) === ref))) return { bad: true, msg: `${r.input}: already in your list` };
+          const chId = addTo && draft.channels.some((c) => c.id === addTo) ? addTo : matchChannel(r.info.channelName);
+          draft.videos.push({ id: r.id, source, ref, title: r.info.title || "", cover: r.info.cover || null, channelName: r.info.channelName || "", channelUrl: r.info.channelUrl || "", channelId: chId, categoryId: null, hidden: false, views: r.info.views, duration: r.info.duration });
+          const hint = source === "youtube" ? (r.info.pending ? " (title and views are filled in a minute after you save)" : "") : r.info.pending ? ` (${SRC_NAME[source]}: after you save, the title and cover are fetched when possible. You can type the title and upload a cover below.)` : ` (${SRC_NAME[source]}: check the title and cover below)`;
+          return { msg: `Added: ${r.info.title || SRC_NAME[source] + " video"}` + hint };
         });
         if (addLog.some((l) => !l.bad)) mark();
         ta.value = "";
@@ -218,15 +225,15 @@ export async function openDashboard({ csrf, BT, backend }) {
     const filt = h("select", { "aria-label": "Show videos of category" }, [["any", "All categories"], ...draft.categories.map((c) => [c.id, c.name]), ["none", "No category"]].map(([v, t]) => h("option", { value: v }, t)));
     filt.value = vidCat; filt.addEventListener("change", () => { vidCat = filt.value; renderTab(); });
     return h("div", {},
-      head("Videos", "Everything here appears in the Work section, in this order. Thumbnails and view counts come from YouTube automatically."),
-      h("section", { class: "st-card" }, h("h2", {}, "Add videos"), field("YouTube links", ta, "youtu.be, youtube.com/watch, shorts and embed links all work."), h("div", { class: "st-inline" }, addBtn, refresh),
+      head("Videos", "Everything here appears in the Work section, in this order. YouTube titles, thumbnails and view counts are read automatically. For Drive, Vimeo and files, add a title and a cover image for the best look."),
+      h("section", { class: "st-card" }, h("h2", {}, "Add videos"), field("Video links", ta, "YouTube (any link type), Google Drive (share it as \"Anyone with the link\"), Vimeo, or a direct link ending in .mp4 / .webm."), h("div", { class: "st-inline" }, toCh, addBtn, refresh),
         addLog.length ? h("ul", { class: "st-log" }, addLog.map((l) => h("li", { class: l.bad ? "bad" : "ok" }, l.msg))) : null),
       h("div", { class: "st-inline st-between" }, h("h2", { class: "st-sub" }, `${shown.length} of ${draft.videos.length} video(s)`), draft.categories.length ? filt : null),
       shown.length ? list : h("p", { class: "st-empty" }, "No videos yet. Paste a link above."));
   }
   function videoBody(v) {
     const chOpts = [["", "(no channel)"], ...draft.channels.map((c) => [c.id, c.name])];
-    const stats = [v.views != null ? `${compact(v.views)} views (${Number(v.views).toLocaleString("en-US")})` : "views not available yet", v.duration ? dur(v.duration) : null, v.published || null].filter(Boolean).join("  ·  ");
+    const stats = [(v.source || "youtube") !== "youtube" ? null : v.views != null ? `${compact(v.views)} views (${Number(v.views).toLocaleString("en-US")})` : "views not available yet", v.duration ? dur(v.duration) : null, v.published || null].filter(Boolean).join("  ·  ");
     const create = !v.channelId && v.channelName && v.channelUrl ? h("button", { class: "st-btn small", type: "button" }, `Add "${v.channelName}" as a channel`) : null;
     if (create) create.addEventListener("click", async () => {
       create.disabled = true; create.textContent = "Reading channel...";
@@ -239,15 +246,20 @@ export async function openDashboard({ csrf, BT, backend }) {
       } catch (e) { say(e.message); }
       renderTab();
     });
+    const src = v.source || "youtube";
+    const coverSrc = v.cover ? ((backend && backend.preview && backend.preview(v.cover)) || url(v.cover)) : src === "youtube" ? `https://img.youtube.com/vi/${v.id}/mqdefault.jpg` : null;
+    const openUrl = src === "youtube" ? `https://www.youtube.com/watch?v=${v.id}` : src === "drive" ? `https://drive.google.com/file/d/${v.ref}/view` : src === "vimeo" ? `https://vimeo.com/${v.ref}` : v.ref;
     return h("div", { class: "st-video" },
-      h("a", { class: "st-thumb", href: `https://www.youtube.com/watch?v=${v.id}`, target: "_blank", rel: "noopener noreferrer", title: "Open on YouTube" }, h("img", { src: `https://img.youtube.com/vi/${v.id}/mqdefault.jpg`, alt: "", loading: "lazy" })),
+      h("a", { class: "st-thumb", href: openUrl, target: "_blank", rel: "noopener noreferrer", title: "Open the original" }, coverSrc ? h("img", { src: coverSrc, alt: "", loading: "lazy" }) : h("span", { class: "st-noimg" }, SRC_NAME[src])),
       h("div", { class: "st-fields" },
         text(v, "title", { label: "Title", max: 200, placeholder: "Video title" }),
         h("div", { class: "st-two" }, select(v, "channelId", chOpts, { label: "Channel" }),
           draft.categories.length ? select(v, "categoryId", [["", "Same as its channel"], ...draft.categories.map((c) => [c.id, c.name])], { label: "Category" }) : null),
         h("div", { class: "st-two" },
-          h("label", { class: "st-check" }, h("input", { type: "checkbox", checked: !v.hidden, onchange(e) { v.hidden = !e.target.checked; mark(); } }), h("span", {}, "Show on the site"))),
-        h("p", { class: "st-meta" }, stats), create));
+          h("label", { class: "st-check" }, h("input", { type: "checkbox", checked: !v.hidden, onchange(e) { v.hidden = !e.target.checked; mark(); } }), h("span", {}, "Show on the site")),
+          imageField(v, "cover", src === "youtube" ? "Custom cover (optional)" : "Cover image (recommended)", { round: false })),
+        h("p", { class: "st-meta" }, h("span", { class: "st-badge" }, SRC_NAME[src]), " ", stats),
+        create));
   }
 
   /* Categories */

@@ -112,3 +112,7 @@ body.studio-open { overflow: hidden; }
 .st-between { justify-content: space-between; align-items: center; }
 .st-between select { min-height: 40px; }
 .st-color input[type="color"] { width: 64px; height: 40px; padding: 2px; border-radius: 10px; border: 1.5px solid var(--s-line); background: var(--s-panel); }
+
+/* video sources */
+.st-badge { display: inline-block; padding: 1px 9px; border-radius: 999px; border: 1px solid var(--s-line); background: var(--s-panel2); color: var(--s-hi); font: 500 11px "DM Mono", monospace; letter-spacing: .06em; }
+.st-noimg { display: grid; place-items: center; width: 100%; height: 100%; min-height: 70px; font: 500 11px "DM Mono", monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--s-mut); background: var(--s-panel2); }

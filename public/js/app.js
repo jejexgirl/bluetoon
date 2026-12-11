@@ -130,7 +130,7 @@
       const cover = safeImg(c.cover);
       const stack = h("div", { class: "bin-stack", "aria-hidden": "true" },
         cover ? h("img", { class: "bin-cover", src: cover, alt: "", loading: "lazy" })
-          : st.vids.slice(0, 3).map((v, k) => { const f = h("span", { class: "clip c" + k }); f.append(thumbImg(v.id)); return f; }));
+          : st.vids.slice(0, 3).map((v, k) => { const f = h("span", { class: "clip c" + k }); f.append(thumbFor(v)); return f; }));
       const av = st.chans.slice(0, 4).map((ch) => safeImg(ch.avatar) ? h("img", { src: safeImg(ch.avatar), alt: "", width: 30, height: 30, loading: "lazy" }) : h("span", {}, ch.monogram || ch.name.slice(0, 2)));
       const facts = [`${st.vids.length} video${st.vids.length === 1 ? "" : "s"}`, `${st.chans.length} channel${st.chans.length === 1 ? "" : "s"}`];
       if (st.views >= 1000) facts.push(nf(st.views) + " views");
@@ -187,6 +187,31 @@
   }
 
   /* ---------- videos ---------- */
+  const srcOf = (v) => v.source || "youtube";
+  const SRC_NAME = { youtube: "YouTube", drive: "Google Drive", vimeo: "Vimeo", file: "Video file" };
+  const originalUrl = (v) => ({
+    youtube: `https://www.youtube.com/watch?v=${v.id}`,
+    drive: `https://drive.google.com/file/d/${encodeURIComponent(v.ref || "")}/view`,
+    vimeo: `https://vimeo.com/${v.ref || ""}`,
+    file: safeHttps(v.ref) ? v.ref : "#",
+  })[srcOf(v)];
+  // Cover first (uploaded or fetched by the build), then the source's own picture, then a quiet placeholder.
+  function thumbFor(v) {
+    const cover = safeImg(v.cover);
+    if (cover) { const img = new Image(); img.alt = ""; img.loading = "lazy"; img.decoding = "async"; img.src = cover; img.onerror = () => img.remove(); return img; }
+    const src = srcOf(v);
+    if (src === "youtube") return thumbImg(v.id);
+    if (src === "file" && safeHttps(v.ref)) {
+      // a still frame taken from the video itself, loaded only when the card scrolls into view
+      const vid = h("video", { muted: true, playsinline: true, preload: "none", "aria-hidden": "true", tabindex: "-1" });
+      vid.muted = true;
+      const load = () => { vid.preload = "metadata"; vid.src = v.ref.split("#")[0] + "#t=0.8"; };
+      if (typeof IntersectionObserver === "undefined") load();
+      else { const o = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { load(); o.disconnect(); } }, { rootMargin: "200px" }); o.observe(vid); }
+      return vid;
+    }
+    return h("span", { class: "thumb-ph" }, SRC_NAME[src] || "Video");
+  }
   function thumbImg(id) {
     const urls = ["maxresdefault", "sddefault", "hqdefault", "mqdefault"].map((q) => `https://img.youtube.com/vi/${id}/${q}.jpg`);
     const img = new Image();
@@ -200,7 +225,7 @@
   function metaNodes(v) {
     const nodes = [];
     if (v.views != null) { nodes.push(h("span", { class: "views", title: Number(v.views).toLocaleString("en-US") + " views" }, EYE(), nf(v.views) + " views")); }
-    const c = channelOf(v), label = channelLabel(v) || "YouTube", av = c && safeImg(c.avatar);
+    const c = channelOf(v), label = channelLabel(v) || SRC_NAME[srcOf(v)], av = c && safeImg(c.avatar);
     if (nodes.length) nodes.push(h("span", { class: "dot", "aria-hidden": "true" }, "·"));
     nodes.push(h("span", { class: "by" }, av ? h("img", { src: av, alt: "", width: 18, height: 18, loading: "lazy" }) : null, label));
     return nodes;
@@ -210,7 +235,7 @@
     play.append(svg("M7 4.5v15l12-7.5z"));
     const hover = v.views != null ? h("span", { class: "hv" }, EYE(), h("b", {}, Number(v.views).toLocaleString("en-US")), " views") : null;
     const btn = h("button", { class: "card-btn", type: "button", "aria-label": `Play video: ${displayTitle(v)}${v.views != null ? `, ${Number(v.views).toLocaleString("en-US")} views` : ""}` },
-      h("div", { class: "thumb" }, thumbImg(v.id), h("span", { class: "idx" }, pad(v.n)), v.duration ? h("span", { class: "dur" }, fmtDur(v.duration)) : null, hover, play));
+      h("div", { class: "thumb" }, thumbFor(v), h("span", { class: "idx" }, pad(v.n)), v.duration ? h("span", { class: "dur" }, fmtDur(v.duration)) : null, hover, play));
     const cc = catColor(catById(catIdOf(v)));
     const card = h("article", { class: "card reveal" + (v.title ? "" : " pending"), "data-id": v.id, style: `--d:${(idx % 3) * 0.08}s` + (cc ? `;--cat:${cc}` : "") },
       btn, h("h3", { dir: "auto" }, displayTitle(v)), h("div", { class: "meta" }, metaNodes(v)));
@@ -377,23 +402,46 @@
   }
   const resetFrame = () => frame.replaceChildren(h("div", { id: "player" }));
   function showEmbedFail(v, code) {
-    const local = location.protocol === "file:";
-    const msg = local ? "This page was opened from a file, so YouTube refuses to play videos inside it. Start the site with start.bat and open http://localhost:8080."
+    const src = srcOf(v), local = location.protocol === "file:";
+    const msg = local ? "This page was opened from a file, so videos cannot play inside it. Start the site with start.bat and open it from localhost."
+      : src === "drive" ? "Google Drive would not play this file. Check that its sharing is set to \"Anyone with the link\"."
+      : src === "file" ? "This video file could not be loaded. Check that the link works and points straight to the file."
       : code === 153 ? "YouTube could not verify this site yet. Open the site over https or on localhost."
       : "This video can't be played on other sites.";
     try { if (player && player.destroy) player.destroy(); } catch { /* ignore */ }
     player = null;
+    const cover = safeImg(v.cover) || (src === "youtube" ? `https://img.youtube.com/vi/${v.id}/hqdefault.jpg` : null);
     frame.replaceChildren(h("div", { class: "poster" },
-      h("img", { src: `https://img.youtube.com/vi/${v.id}/hqdefault.jpg`, alt: "" }),
-      h("div", {}, h("p", {}, msg), h("a", { class: "btn btn-primary", href: `https://www.youtube.com/watch?v=${v.id}`, target: "_blank", rel: "noopener noreferrer" }, "Watch on YouTube"), h("small", {}, code ? `YouTube player error ${code}` : ""))));
+      cover ? h("img", { src: cover, alt: "" }) : null,
+      h("div", {}, h("p", {}, msg), h("a", { class: "btn btn-primary", href: originalUrl(v), target: "_blank", rel: "noopener noreferrer" }, "Open the original"), h("small", {}, code ? `Player error ${code}` : ""))));
+  }
+  const EMBED_ALLOW = "accelerometer; autoplay; clipboard-write; encrypted-media; fullscreen; gyroscope; picture-in-picture; web-share";
+  function embedUrl(v) {
+    const src = srcOf(v);
+    if (src === "drive") return `https://drive.google.com/file/d/${encodeURIComponent(v.ref)}/preview`;
+    if (src === "vimeo") { const [id, hash] = String(v.ref).split("/"); return `https://player.vimeo.com/video/${id}?autoplay=1&dnt=1&title=0&byline=0&portrait=0&playsinline=1` + (hash ? `&h=${hash}` : ""); }
+    return `https://www.youtube-nocookie.com/embed/${v.id}?autoplay=1&rel=0&playsinline=1`;
   }
   function fallbackIframe(v) {
     resetFrame();
-    $("#player").replaceWith(h("iframe", { src: `https://www.youtube-nocookie.com/embed/${v.id}?autoplay=1&rel=0&playsinline=1`, title: displayTitle(v), allow: "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share", allowfullscreen: true, referrerpolicy: "strict-origin-when-cross-origin" }));
+    $("#player").replaceWith(h("iframe", { src: embedUrl(v), title: displayTitle(v), allow: EMBED_ALLOW, allowfullscreen: true, referrerpolicy: "strict-origin-when-cross-origin" }));
+  }
+  // Direct files use the browser's own player: hardware decoding, seeking and fullscreen with no extra layer.
+  function mountFile(v, token) {
+    resetFrame();
+    if (!safeHttps(v.ref)) { showEmbedFail(v, 0); return; }
+    const cover = safeImg(v.cover);
+    const vid = h("video", { class: "native", controls: true, autoplay: true, playsinline: true, preload: "auto", poster: cover, controlsList: "nodownload" });
+    vid.src = v.ref;
+    vid.addEventListener("error", () => { if (token === openToken) showEmbedFail(v, 0); });
+    $("#player").replaceWith(vid);
+    const p = vid.play(); if (p && p.catch) p.catch(() => { /* the viewer presses play */ });
   }
   async function mountPlayer(v) {
-    const token = ++openToken;
+    const token = ++openToken, src = srcOf(v);
     resetFrame();
+    if (src === "file") { mountFile(v, token); return; }
+    if (src !== "youtube") { fallbackIframe(v); return; }
     try { await loadYTApi(); } catch { if (token === openToken) fallbackIframe(v); return; }
     if (token !== openToken) return;
     const vars = { autoplay: 1, rel: 0, playsinline: 1, modestbranding: 1 };
@@ -405,8 +453,9 @@
     lastFocus = trigger || document.activeElement;
     $("#modalTitle").textContent = displayTitle(v);
     $("#modalTitle").setAttribute("dir", "auto");
-    $("#modalChannel").textContent = [channelLabel(v) || "YouTube", v.views != null ? Number(v.views).toLocaleString("en-US") + " views" : null].filter(Boolean).join("  ·  ");
-    watchLink.href = `https://www.youtube.com/watch?v=${v.id}`;
+    $("#modalChannel").textContent = [channelLabel(v) || SRC_NAME[srcOf(v)], v.views != null ? Number(v.views).toLocaleString("en-US") + " views" : null].filter(Boolean).join("  ·  ");
+    watchLink.href = originalUrl(v);
+    watchLink.textContent = srcOf(v) === "youtube" ? "Watch on YouTube" : srcOf(v) === "file" ? "Open the video file" : "Open on " + SRC_NAME[srcOf(v)];
     modal.hidden = false;
     document.body.classList.add("modal-open");
     pageRegions().forEach((r) => r.setAttribute("inert", ""));
@@ -417,6 +466,7 @@
   function closeModal() {
     if (modal.hidden) return;
     openToken++;
+    try { const nv = $("video.native", frame); if (nv) nv.pause(); } catch { /* ignore */ }
     try { if (player && player.stopVideo) player.stopVideo(); } catch { /* ignore */ }
     try { if (player && player.destroy) player.destroy(); } catch { /* ignore */ }
     player = null;

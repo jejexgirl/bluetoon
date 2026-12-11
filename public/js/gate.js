@@ -66,7 +66,7 @@
   async function connectGithub(repoStr, token) {
     const [owner, repo] = repoStr.split("/");
     const [{ createGithubApi }, v, y] = await Promise.all([import(url("_admin/github-api.js")), import(url("_admin/validate.mjs")), import(url("_admin/youtube.mjs"))]);
-    const backend = createGithubApi({ owner, repo, token, deps: { normalizeSite: v.normalizeSite, parseVideoId: y.parseVideoId, parseChannelUrl: y.parseChannelUrl } });
+    const backend = createGithubApi({ owner, repo, token, deps: { normalizeSite: v.normalizeSite, parseVideoId: v.parseVideoId, parseMediaLink: v.parseMediaLink, parseChannelUrl: y.parseChannelUrl } });
     await backend.connect();
     backend.signOut = () => { del("sessionStorage", "bt_gh_token"); del("localStorage", "bt_gh_token"); };
     return backend;

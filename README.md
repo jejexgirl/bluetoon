@@ -11,7 +11,7 @@ On any page of the site, type the secret word on the keyboard (not inside a text
 After signing in you can add and delete videos, channels, accounts and services, reorder everything (drag or arrows), upload logos, hide videos, and change the password. Press Save (or Ctrl+S) and the change is live for every visitor.
 
 - Design tab: pick a ready theme (Cobalt, Violet, Ember, Forest, Rose, Mono, Gold, Daylight) or set each colour yourself, choose fonts, corner style, and switch effects (grain, cursor, timeline, faded views number, portrait, REC badge) on or off. The site changes live behind the panel; Save publishes it.
-- Add a video: paste its link in Videos. Title, thumbnail, duration and real view counts are read from YouTube automatically.
+- Add a video: paste its link in Videos. YouTube titles, thumbnails, duration and real view counts are read automatically. Google Drive ("Anyone with the link"), Vimeo and direct .mp4/.webm links also work: the site tries to read their title and cover, and you can type a title and upload a cover by hand.
 - Add a channel: paste its link in Channels. Name, description and logo are read automatically.
 - View counts refresh by themselves every 6 hours, or press "Refresh view counts".
 - For the most reliable view counts, create a free YouTube Data API key and start the server with `YT_API_KEY=your_key` (Windows: `set YT_API_KEY=your_key` first). The key stays on the server.

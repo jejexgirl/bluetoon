@@ -44,7 +44,7 @@ const pickStats = (s) => (s ? { views: s.views, duration: s.duration, published:
 
 export function createGithubApi({ owner, repo, token, fetchImpl, deps }) {
   const doFetch = fetchImpl || globalThis.fetch.bind(globalThis);
-  const { normalizeSite, parseVideoId, parseChannelUrl } = deps;
+  const { normalizeSite, parseVideoId, parseMediaLink, parseChannelUrl } = deps;
   let branch = "main", revNumber = 0, stats = {}, lastSite = null;
   const previews = new Map();
 
@@ -119,10 +119,11 @@ export function createGithubApi({ owner, repo, token, fetchImpl, deps }) {
   function videoInfo({ inputs }) {
     const list = Array.isArray(inputs) ? inputs.slice(0, 20) : [];
     return { results: list.map((input) => {
-      const id = parseVideoId(typeof input === "string" ? input.slice(0, 300) : "");
-      if (!id) return { input, ok: false, error: "Not a YouTube video link" };
-      // Title, channel and views are read by the GitHub Action after saving (browsers cannot read YouTube directly).
-      return { input, ok: true, id, info: { id, title: "", channelName: "", channelUrl: "", pending: true } };
+      const text = typeof input === "string" ? input.slice(0, 500) : "";
+      const link = parseMediaLink ? parseMediaLink(text) : (parseVideoId(text) ? { source: "youtube", ref: parseVideoId(text), id: parseVideoId(text) } : null);
+      if (!link) return { input, ok: false, error: "Not a YouTube, Google Drive or Vimeo link, or a direct .mp4/.webm file link" };
+      // Title, cover and views are read by the GitHub Action after saving (browsers cannot read these sites directly).
+      return { input, ok: true, id: link.id, source: link.source, ref: link.ref, info: { id: link.id, title: "", channelName: "", channelUrl: "", pending: true } };
     }) };
   }
 

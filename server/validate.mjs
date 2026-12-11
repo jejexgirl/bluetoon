@@ -17,6 +17,52 @@ const ACCOUNT_HOSTS = {
 };
 export const YT_HOSTS = ["youtube.com"];
 export const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+export const SOURCES = ["youtube", "drive", "vimeo", "file"];
+const DRIVE_RE = /^[A-Za-z0-9_-]{15,80}$/;
+const VIMEO_RE = /^\d{5,12}(\/[a-f0-9]{6,20})?$/;
+const FILE_EXT_RE = /\.(mp4|webm|m4v|mov)$/i;
+
+export function parseVideoId(input) {
+  if (typeof input !== "string") return null;
+  const s = input.trim();
+  if (VIDEO_ID_RE.test(s)) return s;
+  let u;
+  try { u = new URL(/^https?:\/\//i.test(s) ? s : "https://" + s); } catch { return null; }
+  const host = u.hostname.replace(/^(www|m)\./, "");
+  let id = null;
+  if (host === "youtu.be") id = u.pathname.split("/")[1];
+  else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+    if (u.pathname === "/watch") id = u.searchParams.get("v");
+    else { const m = /^\/(shorts|embed|live|v)\/([^/?#]+)/.exec(u.pathname); if (m) id = m[2]; }
+  }
+  return id && VIDEO_ID_RE.test(id) ? id : null;
+}
+
+// Recognises where a pasted link lives: YouTube, Google Drive, Vimeo, or a direct video file (.mp4/.webm/.m4v/.mov over https).
+// Returns { source, ref } (ref = YouTube id, Drive file id, Vimeo id[/hash], or the file URL) or null.
+export function parseMediaLink(input) {
+  if (typeof input !== "string") return null;
+  const s = input.trim().slice(0, 500);
+  const yt = parseVideoId(s);
+  if (yt) return { source: "youtube", ref: yt, id: yt };
+  let u;
+  try { u = new URL(/^https?:\/\//i.test(s) ? s : "https://" + s); } catch { return null; }
+  if (u.protocol !== "https:" || u.username || u.password) return null;
+  const host = u.hostname.replace(/^(www|m)\./, "");
+  if (host === "drive.google.com") {
+    const m = /^\/file\/d\/([A-Za-z0-9_-]+)/.exec(u.pathname) || /^\/(?:open|uc)$/.exec(u.pathname) && [null, u.searchParams.get("id")];
+    return m && DRIVE_RE.test(m[1] || "") ? { source: "drive", ref: m[1], id: newId("gd") } : null;
+  }
+  if (host === "vimeo.com" || host === "player.vimeo.com") {
+    const m = /^\/(?:video\/|(?:channels\/[\w-]+|groups\/[\w-]+\/videos|showcase\/\d+\/video)\/)?(\d{5,12})(?:\/([a-f0-9]{6,20}))?\/?$/.exec(u.pathname);
+    if (!m) return null;
+    const hash = m[2] || u.searchParams.get("h") || "";
+    const ref = hash ? `${m[1]}/${hash}` : m[1];
+    return VIMEO_RE.test(ref) ? { source: "vimeo", ref, id: newId("vm") } : null;
+  }
+  if (FILE_EXT_RE.test(u.pathname)) { u.hash = ""; return u.href.length <= 500 ? { source: "file", ref: u.href, id: newId("fl") } : null; }
+  return null;
+}
 const EMAIL_RE = /^[^\s@<>"'()\\,;:]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
 const IMG_RE = /^(assets|uploads)\/[A-Za-z0-9._-]{1,80}\.(jpe?g|png|webp|gif)$/i;
 const ID_RE = /^[a-z0-9-]{1,40}$/;
@@ -121,21 +167,35 @@ export function normalizeSite(input) {
     });
   });
 
-  // videos
+  // videos (YouTube, Google Drive, Vimeo or a direct video file)
   const videos = [];
-  const seenV = new Set();
+  const seenV = new Set(), seenRef = new Set();
+  const PREFIX = { drive: "gd", vimeo: "vm", file: "fl" };
   if (!Array.isArray(input.videos)) err("videos", "must be a list");
   else if (input.videos.length > 200) err("videos", "too many (max 200)");
   else input.videos.forEach((v, i) => {
     const p = `videos[${i}]`;
     if (!isObj(v)) return err(p, "invalid");
-    if (typeof v.id !== "string" || !VIDEO_ID_RE.test(v.id)) return err(p + ".id", "not a valid YouTube video id");
-    if (seenV.has(v.id)) return; // silently drop duplicates
-    seenV.add(v.id);
+    const source = v.source === undefined ? "youtube" : v.source;
+    if (!SOURCES.includes(source)) return err(p + ".source", "unknown video source");
+    let id, ref;
+    if (source === "youtube") {
+      if (typeof v.id !== "string" || !VIDEO_ID_RE.test(v.id)) return err(p + ".id", "not a valid YouTube video id");
+      id = ref = v.id;
+    } else {
+      const parsed = parseMediaLink(source === "drive" ? `https://drive.google.com/file/d/${v.ref}/view` : source === "vimeo" ? `https://vimeo.com/${v.ref}` : v.ref);
+      if (!parsed || parsed.source !== source) return err(p + ".ref", source === "file" ? "must be an https link to an .mp4, .webm, .m4v or .mov file" : `not a valid ${source === "drive" ? "Google Drive" : "Vimeo"} video`);
+      ref = parsed.ref;
+      id = typeof v.id === "string" && ID_RE.test(v.id) ? v.id : newId(PREFIX[source]);
+    }
+    if (seenV.has(id) || seenRef.has(source + ":" + ref)) return; // silently drop duplicates
+    seenV.add(id); seenRef.add(source + ":" + ref);
+    if (v.cover && !imagePath(v.cover)) err(p + ".cover", "invalid image path");
     const channelId = typeof v.channelId === "string" && seenCh.has(v.channelId) ? v.channelId : null;
     videos.push({
-      id: v.id,
+      id, source, ref,
       title: cleanText(v.title, 200),
+      cover: imagePath(v.cover),
       channelId,
       channelName: cleanText(v.channelName, 80),
       channelUrl: safeUrl(v.channelUrl, YT_HOSTS) || "",

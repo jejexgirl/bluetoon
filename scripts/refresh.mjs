@@ -9,12 +9,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { randomBytes } from "node:crypto";
 import { normalizeSite } from "../server/validate.mjs";
 import { createYoutube } from "../server/youtube.mjs";
+import { createMedia } from "../server/media.mjs";
 import { sniffImage } from "../server/security.mjs";
 
 const norm = (t) => (t || "").toLowerCase().replace(/[\s|]+/g, "");
 const readJson = async (p, fallback) => { try { return JSON.parse(await readFile(p, "utf8")); } catch { return fallback; } };
 
-export async function refresh({ root, youtube, now = Date.now(), maxAgeMs = 5 * 3600e3, log = console.log }) {
+export async function refresh({ root, youtube, media, now = Date.now(), maxAgeMs = 5 * 3600e3, log = console.log }) {
   const siteFile = join(root, "data", "site.json"), statsFile = join(root, "data", "stats.json");
   const uploads = join(root, "public", "uploads");
   const doc = await readJson(siteFile, null);
@@ -31,7 +32,8 @@ export async function refresh({ root, youtube, now = Date.now(), maxAgeMs = 5 * 
   };
 
   // Videos: new ones, ones without a title, and ones whose numbers are older than maxAgeMs.
-  const need = site.videos.filter((v) => !v.title || !stats[v.id] || now - (stats[v.id].fetchedAt || 0) > maxAgeMs);
+  const isYt = (v) => (v.source || "youtube") === "youtube";
+  const need = site.videos.filter((v) => isYt(v) && (!v.title || !stats[v.id] || now - (stats[v.id].fetchedAt || 0) > maxAgeMs));
   const queue = [...need];
   await Promise.all(Array.from({ length: 3 }, async () => {
     for (let v; (v = queue.shift());) {
@@ -50,6 +52,26 @@ export async function refresh({ root, youtube, now = Date.now(), maxAgeMs = 5 * 
       } catch (e) { summary.failedVideos++; log(`video ${v.id}: ${e.message}`); }
     }
   }));
+  // Google Drive / Vimeo videos: fill in a missing title and cover (never overwrites what you typed or uploaded).
+  if (media) {
+    for (const v of site.videos.filter((x) => !isYt(x) && x.source !== "file" && (!x.title || !x.cover))) {
+      try {
+        const info = await media.info(v.source, v.ref);
+        if (!v.title && info.title) v.title = info.title;
+        if (Number.isFinite(info.duration)) stats[v.id] = { ...stats[v.id], duration: info.duration, fetchedAt: now };
+        if (!v.cover && info.cover) {
+          const kind = sniffImage(info.cover);
+          if (kind) {
+            await mkdir(uploads, { recursive: true });
+            const name = `${randomBytes(12).toString("hex")}.${kind.ext}`;
+            await writeFile(join(uploads, name), info.cover);
+            v.cover = `uploads/${name}`;
+          }
+        }
+        summary.videos++;
+      } catch (e) { summary.failedVideos++; log(`${v.source} video ${v.ref}: ${e.message}`); }
+    }
+  }
   for (const id of Object.keys(stats)) if (!site.videos.some((v) => v.id === id)) delete stats[id];
 
   // Channels that were added from a link and still have no logo.
@@ -87,6 +109,6 @@ export async function refresh({ root, youtube, now = Date.now(), maxAgeMs = 5 * 
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
-  const s = await refresh({ root, youtube: createYoutube() });
+  const s = await refresh({ root, youtube: createYoutube(), media: createMedia() });
   console.log(`Updated ${s.videos} video(s) (${s.failedVideos} could not be read), ${s.channels} channel(s).`);
 }

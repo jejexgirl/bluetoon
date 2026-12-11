@@ -11,6 +11,7 @@ import { refresh } from "../scripts/refresh.mjs";
 import { createGithubApi } from "../admin/github-api.js";
 import { normalizeSite } from "../server/validate.mjs";
 import { parseVideoId, parseChannelUrl } from "../server/youtube.mjs";
+import { parseMediaLink } from "../server/validate.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 async function tempProject() {
@@ -115,7 +116,7 @@ function fakeGithub({ push = true, write = true, token = "github_pat_" + "a".rep
   };
   return { files, put, fetchImpl, calls, token };
 }
-const deps = { normalizeSite, parseVideoId, parseChannelUrl };
+const deps = { normalizeSite, parseVideoId, parseMediaLink, parseChannelUrl };
 async function setup(opts) {
   const gh = fakeGithub(opts);
   const doc = JSON.parse(await readFile(join(ROOT, "data", "site.json"), "utf8"));
@@ -204,4 +205,47 @@ test("categories: validated, linked to channels/videos, dropped ids become null,
   // old data files without categories still load
   delete site.categories; site.categories = undefined;
   assert.equal(normalizeSite(site).value.categories.length, 0);
+});
+
+test("videos from Drive, Vimeo and direct files: parsed, validated, deduped, published", async () => {
+  const doc = JSON.parse(await readFile(join(ROOT, "data", "site.json"), "utf8"));
+  const site = JSON.parse(JSON.stringify(doc.site));
+  const drive = parseMediaLink("https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?usp=sharing");
+  const vimeo = parseMediaLink("https://vimeo.com/123456789/abcdef1234");
+  const file = parseMediaLink("https://cdn.example.com/work/clip.mp4");
+  assert.deepEqual([drive.source, vimeo.source, file.source], ["drive", "vimeo", "file"]);
+  assert.equal(parseMediaLink("http://cdn.example.com/clip.mp4"), null);
+  assert.equal(parseMediaLink("https://drive.google.com/drive/folders/abc"), null);
+  site.videos.push({ id: drive.id, source: "drive", ref: drive.ref, title: "Drive cut" }, { id: vimeo.id, source: "vimeo", ref: vimeo.ref, title: "" }, { id: file.id, source: "file", ref: file.ref, title: "File cut", cover: "uploads/abc.jpg" });
+  site.videos.push({ id: "dup-drive-1", source: "drive", ref: drive.ref, title: "same file again" });
+  const { value, errors } = normalizeSite(site);
+  assert.deepEqual(errors, []);
+  assert.equal(value.videos.length, doc.site.videos.length + 3); // duplicate file dropped
+  const f = value.videos.find((v) => v.source === "file");
+  assert.equal(f.cover, "uploads/abc.jpg");
+  assert.ok(value.videos.filter((v) => v.source === "youtube").every((v) => v.ref === v.id));
+  // bad values are refused, not saved
+  for (const bad of [{ source: "file", ref: "https://x.example/page.html" }, { source: "file", ref: "javascript:alert(1)//a.mp4" }, { source: "drive", ref: "../../etc" }, { source: "vimeo", ref: "abc" }, { source: "ftp", ref: "x" }]) {
+    const t = JSON.parse(JSON.stringify(doc.site)); t.videos.push({ id: "bad-one", ...bad });
+    assert.ok(normalizeSite(t).errors.length >= 1, JSON.stringify(bad));
+  }
+});
+
+test("refresh: fills Drive/Vimeo title and cover once, never overwrites typed values", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "bt-"));
+  try {
+    await cp(join(ROOT, "data"), join(dir, "data"), { recursive: true });
+    const doc = JSON.parse(await readFile(join(dir, "data", "site.json"), "utf8"));
+    doc.site.videos.push({ id: "gd-test0001", source: "drive", ref: "1AbCdEfGhIjKlMnOpQrStUvWxYz012345", title: "", channelId: null }, { id: "vm-test0001", source: "vimeo", ref: "123456789", title: "Mine", channelId: null, cover: "uploads/keep.png" });
+    await writeFile(join(dir, "data", "site.json"), JSON.stringify(doc));
+    let calls = 0;
+    const media = { async info(source) { calls++; return source === "drive" ? { title: "Fetched title", cover: PNG } : { title: "Vimeo title", duration: 75, cover: PNG }; } };
+    const youtube = { async videoInfo(id) { return { id, title: "t", views: 1 }; }, async channelInfo() { throw new Error("none"); }, async downloadImage() { throw new Error("none"); } };
+    await refresh({ root: dir, youtube, media, log: () => {} });
+    const out = JSON.parse(await readFile(join(dir, "data", "site.json"), "utf8")).site;
+    const d = out.videos.find((v) => v.source === "drive"), m = out.videos.find((v) => v.source === "vimeo");
+    assert.equal(d.title, "Fetched title"); assert.match(d.cover, /^uploads\/[a-f0-9]{24}\.png$/);
+    assert.equal(m.title, "Mine"); assert.equal(m.cover, "uploads/keep.png"); // typed / uploaded values are kept
+    assert.equal(calls, 1); // the Vimeo item already had a title and cover, so it is not fetched
+  } finally { await rm(dir, { recursive: true, force: true }); }
 });
