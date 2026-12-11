@@ -1,5 +1,5 @@
 {
-  "rev": 4,
+  "rev": 5,
   "site": {
     "brand": {
       "name": "BlueToon",
@@ -220,18 +220,6 @@
         "channelId": "xbluetoon",
         "channelName": "xBlue | بلو",
         "channelUrl": "https://www.youtube.com/@XBlueToon",
-        "hidden": false,
-        "categoryId": null
-      },
-      {
-        "id": "gd-d81692d2",
-        "source": "drive",
-        "ref": "1SHuBHd5-HpaKZM8rIAhF6Fkpry2vJp_g",
-        "title": "1",
-        "cover": "uploads/a3207922fe304d96f98a22ee.jpg",
-        "channelId": null,
-        "channelName": "",
-        "channelUrl": "",
         "hidden": false,
         "categoryId": null
       }
