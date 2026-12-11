@@ -1,5 +1,5 @@
 {
-  "rev": 6,
+  "rev": 7,
   "site": {
     "brand": {
       "name": "BlueToon",
@@ -51,6 +51,17 @@
         "banner": "uploads/c2a069d261496e3c60515c22.jpg",
         "monogram": "@B",
         "categoryId": null
+      },
+      {
+        "id": "ch-ec30ffb6",
+        "name": "@RRESTMore",
+        "url": "https://www.youtube.com/@RRESTMore",
+        "handle": "@RRESTMore",
+        "blurb": "Arabic Minecraft channel covering challenges and Minecraft Mods.",
+        "avatar": "uploads/39bb0cc750ad5897c7cba2b3.jpg",
+        "banner": null,
+        "monogram": "@R",
+        "categoryId": "minecraft"
       }
     ],
     "videos": [
