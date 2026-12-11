@@ -1,5 +1,5 @@
 {
-  "rev": 5,
+  "rev": 6,
   "site": {
     "brand": {
       "name": "BlueToon",
@@ -39,7 +39,7 @@
         "avatar": "assets/xbluetoon-avatar.jpg",
         "banner": null,
         "monogram": "xB",
-        "categoryId": null
+        "categoryId": "minecraft"
       }
     ],
     "videos": [
