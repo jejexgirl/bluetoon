@@ -1,5 +1,5 @@
 {
-  "rev": 24,
+  "rev": 25,
   "site": {
     "brand": {
       "name": "BlueToon",
@@ -579,8 +579,8 @@
         "title": "عودة السيرك الرقمي المدهش ولكن...",
         "cover": null,
         "channelId": "ch-f505b166",
-        "channelName": "",
-        "channelUrl": "",
+        "channelName": "BlueToon - بلوتون",
+        "channelUrl": "https://www.youtube.com/@BlueToon",
         "hidden": false,
         "categoryId": null
       }
